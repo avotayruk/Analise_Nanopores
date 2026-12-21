@@ -87,7 +87,7 @@ def get_parameters_gui():
     tk.Label(frame, text="Файл с данными:").grid(row=1, column=0, sticky="w")
 
     filename_var = tk.StringVar()
-    filename_var.set("N2_DNA5000_plus_300mV_part1.txt")  # Значение по умолчанию
+    filename_var.set("output2.txt")  # Значение по умолчанию
 
     filename_entry = tk.Entry(frame, textvariable=filename_var, width=25)
     filename_entry.grid(row=1, column=1, padx=5)
@@ -121,7 +121,7 @@ def get_parameters_gui():
 
     tk.Label(frame, text="Коэффициент триггера k:").grid(row=5, column=0, sticky="w")
     entry_k = tk.Entry(frame, width=15)
-    entry_k.insert(0, "4.5")
+    entry_k.insert(0, "5")
     entry_k.grid(row=5, column=1)
 
 
@@ -146,7 +146,7 @@ def get_parameters_gui():
 
     tk.Label(frame, text="Прореживание (subsample):").grid(row=12, column=0, sticky="w")
     entry_subsample = tk.Entry(frame, width=15)
-    entry_subsample.insert(0, "100")
+    entry_subsample.insert(0, "1000")
     entry_subsample.grid(row=12, column=1)
 
     tk.Label(frame, text="Кол-во точек в окресности события:").grid(row=13, column=0, sticky="w")
@@ -177,7 +177,7 @@ def get_parameters_gui():
 
     tk.Label(frame, text="Взвешивающий коэфф. (1.0-3.0):").grid(row=18, column=0, sticky="w")
     entry_weight_coeff = tk.Entry(frame, width=15)
-    entry_weight_coeff.insert(0, "1.5")
+    entry_weight_coeff.insert(0, "1")
     entry_weight_coeff.grid(row=18, column=1)
 
     tk.Button(frame, text="Run analysis", command=on_run, width=20)\
@@ -215,7 +215,7 @@ print('Файл для анализа:', filename)
 fs = fs_khz * 1e3           # Гц
 dt = 1.0 / fs               # шаг времени (с)
 window = 200
-symmetry_ratio = 0.5
+symmetry_ratio = 20
 
 with open(filename, 'r') as f:
     lines = f.readlines()
@@ -557,7 +557,8 @@ if METOD in ["SG", "EMA","SG и EMA"]:
         trig_label_ema = plot_triggers_and_label(ema_trigger_line, ema_trigger, "EMA", subsample, color='red')
         legend_elements = [
             Patch(facecolor='blue', alpha=0.3, label='SG отрицательные'),
-            Patch(facecolor='red', alpha=0.3, label='SG положительные'),
+            Patch(facecolor='red', alpha=0.3, label='EMA отрицательные'),
+            Patch(facecolor='purple', alpha=0.3, label='SG положительные'),
             Patch(facecolor='orange', alpha=0.3, label='EMA положительные'),
             Line2D([0], [0], color='blue', linestyle='--', label=trig_label_sg),
             Line2D([0], [0], color='red', linestyle='--', label=trig_label_ema),
@@ -582,7 +583,7 @@ if METOD in ["SG", "EMA","SG и EMA"]:
             color = 'blue'
             alpha = 0.2
         else:  # Положительное SG - красный
-            color = 'red'
+            color = 'purple'
             alpha = 0.2
 
         # Область события SG
@@ -599,6 +600,8 @@ plt.legend(handles=legend_elements, loc='upper right')
 plt.xlabel('Time (s)')
 plt.ylabel('pA')
 plt.title('Сигнал с детекцией событий')
+# plt.tick_params(axis='both', which='major', labelsize=20)
+# plt.tick_params(axis='both', which='minor', labelsize=16)
 plt.grid(alpha=0.3)
 plt.tight_layout()
 
@@ -695,15 +698,65 @@ params_df = pd.concat([empty_row, params_df], ignore_index=True)
 
 table = pd.DataFrame(events_table_sorted)
 table.columns = ['№', 'Время начала (с)', 'Длительность (мс)', 'Амплитуда, pA']
+
+# --- Статистика событий ---
+
+# Средняя продолжительность
+mean_duration_ms = table['Длительность (мс)'].mean()
+
+# Анализируемое время в секундах
+analysis_time_sec = time[-1] - time[0]
+
+# Частота событий
+event_frequency = len(filtered_events) / analysis_time_sec if analysis_time_sec > 0 else 0
+
+# Добавляем столбцы E и F
+table['Средняя продолжительность (мс)'] = ""
+table['Частота событий (соб/с)'] = ""
+
+# Пустая строка сверху
 empty_row = pd.DataFrame([[""] * len(table.columns)], columns=table.columns)
 table = pd.concat([empty_row, table], ignore_index=True)
+
+# Записываем статистику:
+# E1 и F1 — названия будут заголовками столбцов
+# E3 и F3 — значения
+table.iloc[1, 4] = mean_duration_ms
+table.iloc[1, 5] = event_frequency
 
 
 if METOD == "SG и EMA":
     ema_table = pd.DataFrame(ema_events_table_sorted)
     ema_table.columns = ['№', 'Время начала (с)', 'Длительность (мс)', 'Амплитуда, pA']
-    empty_row = pd.DataFrame([[""] * len(ema_table.columns)], columns=ema_table.columns)
+
+    # --- Статистика EMA-событий ---
+
+    # Средняя продолжительность EMA-событий
+    ema_mean_duration_ms = ema_table['Длительность (мс)'].mean()
+
+    # Анализируемое время в секундах
+    ema_analysis_time_sec = time[-1] - time[0]
+
+    # Частота EMA-событий
+    ema_event_frequency = (
+        len(ema_filtered_events) / ema_analysis_time_sec
+        if ema_analysis_time_sec > 0 else 0
+    )
+
+    # Добавляем столбцы E и F
+    ema_table['Средняя продолжительность (мс)'] = ""
+    ema_table['Частота событий (соб/с)'] = ""
+
+    # Пустая строка сверху
+    empty_row = pd.DataFrame(
+        [[""] * len(ema_table.columns)],
+        columns=ema_table.columns
+    )
     ema_table = pd.concat([empty_row, ema_table], ignore_index=True)
+
+    # Значения в E3 и F3
+    ema_table.iloc[1, 4] = ema_mean_duration_ms
+    ema_table.iloc[1, 5] = ema_event_frequency
 
 if METOD in ["SG", "EMA"]:
 
@@ -734,7 +787,7 @@ elif METOD == "SG и EMA":
 
     # 1 файл — ОБЕ ТАБЛИЦЫ
     save_summary_excel(
-        f"{filename}_{fs_khz}kHz_summary.xlsx",
+        f"{filename}_{fs_khz}khz.xlsx",
         params_df,
         {
             "События SG": table,
