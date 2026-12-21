@@ -833,5 +833,5 @@ if save_full_signal == 1:
 
     print("Полный сигнал сохранен.")
 
-#pyinstaller --onefile onlyevents.py
+#pyinstaller --onefile onlyeventsOLD.py
 
