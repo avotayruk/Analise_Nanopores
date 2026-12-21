@@ -204,12 +204,33 @@ def filtering(raw_events, window, symmetry_ratio, n_points, delta_I, trigger_lin
             if max_opp < symmetry_ratio * main_peak:
                 filtered_events.append((start, end))
 
+    # --- Объединение перекрывающихся событий ---
+    filtered_events = sorted(filtered_events)
 
-    # --- Удаление дублей ---
-    events = sorted(list(set(filtered_events)))
+    merged_events = []
+
+    for start, end in filtered_events:
+
+        if not merged_events:
+            merged_events.append((start, end))
+            continue
+
+        last_start, last_end = merged_events[-1]
+
+        # События перекрываются
+        if start <= last_end:
+            merged_events[-1] = (
+                last_start,
+                max(last_end, end)
+            )
+
+        else:
+            merged_events.append((start, end))
+
+    events = merged_events
 
     # --- 4. МИНИМАЛЬНАЯ ДЛИТЕЛЬНОСТЬ ---
-    min_duration_ms = 0.3
+    min_duration_ms = 0
     min_duration_points = int((min_duration_ms / 1000) / dt)
     events = [(s, e) for s, e in events if (e - s + 1) >= min_duration_points]
 
@@ -226,7 +247,7 @@ def creating_table(filtered_events, delta_I, time, events_table, dt):
         segment = delta_I[start:end + 1]
         min_val = np.min(segment)
         max_val = np.max(segment)
-        amplitude = min_val if abs(min_val) >= abs(max_val) else max_val
+        amplitude = max(abs(min_val), abs(max_val))
         duration = (end - start + 1) * dt * 1000
 
         events_table.append((idx, start_time, duration, amplitude))
